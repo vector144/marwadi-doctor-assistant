@@ -43,10 +43,12 @@ The sections below (Start Here, Patterns, Anti-Patterns, etc.) remain the canoni
 - Next.js serves the app and route handlers on the first available port starting at 3000. On this machine use `pnpm dev --port 3001`.
 - Local credentials are read from `.env.local`, usually written by `agora project env write .env.local`.
 
-### Vercel Deployment
+### Netlify or Vercel Deployment
+
+- The live demo runs on Netlify: https://marwadi-doctor-assistant.netlify.app. Synchronous functions stop after 60 seconds there, so keep the time limits in `lib/server/gemini.ts` below that.
 
 - Deploy the repository as a single Next.js app.
-- Set `NEXT_PUBLIC_AGORA_APP_ID` and `NEXT_AGORA_APP_CERTIFICATE` in the deployment target.
+- Set `NEXT_PUBLIC_AGORA_APP_ID`, `NEXT_AGORA_APP_CERTIFICATE` and `GOOGLE_API_KEY` in the deployment target.
 - Keep `NEXT_AGORA_APP_CERTIFICATE` server-side only.
 
 ## Routing / Ownership
@@ -65,6 +67,7 @@ The sections below (Start Here, Patterns, Anti-Patterns, etc.) remain the canoni
 - `app/api/explain-reply/route.ts`: doctor's reply to Marwadi, back-translation and missing numbers.
 - `app/api/speak-marwadi/route.ts`: Marwadi text to `audio/wav`.
 - `lib/server/gemini.ts`: server-only Gemini REST helper for those three routes (models, fallback, timeouts, WAV header).
+- `lib/server/limit.ts`: per-visitor request limit for every route that spends Agora or Google quota. In memory per server instance, so not a hard cap.
 - `lib/patient-note.ts`: client-safe shared types, size limits and `getMissingDetails`.
 - `lib/emergency-signs.ts`: client-safe keyword check for danger signs in the patient's words.
 - `components/EmergencyBanner.tsx`: 108 banner, or Tele-MANAS 14416 for a crisis.

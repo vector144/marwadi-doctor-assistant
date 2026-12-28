@@ -9,12 +9,12 @@
 | Demo | `agora-gemini-mllm-nextjs` (recipe slug `agora-gemini-mllm-nextjs`, local SDK workspace) |
 | Type | `frontend-app` |
 | Language | TypeScript, Next.js 16 App Router, React 19 |
-| Deploy Target | Local Node.js dev server, Vercel |
+| Deploy Target | Local Node.js dev server, Netlify (live demo), Vercel |
 | Owner | Agora Conversational AI / DevEx |
 | Recipe Role | base |
 | Recipe Version | 0.1.0 |
 | Recipe Status | experimental |
-| Last Reviewed | 2026-12-27 |
+| Last Reviewed | 2026-12-28 |
 
 ## L1 — Summaries
 

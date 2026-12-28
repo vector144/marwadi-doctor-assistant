@@ -12,14 +12,14 @@
 
 - Keep `NEXT_AGORA_APP_CERTIFICATE` server-side only.
 - Do not expose BYOK provider API keys to client bundles.
-- Store secrets in `.env.local` for dev and deployment secret store in Vercel.
+- Store secrets in `.env.local` for dev and the host's secret store (Netlify or Vercel) when deployed.
 - `.env.local.example` documents expected keys without real values.
 
 ## Patient Data
 
 - The app stores nothing: transcripts, notes and replies stay in browser memory and are gone on "New patient" or reload. Copy and print are the only ways out.
 - Google processes the call audio, transcript, reply and Marwadi text. Agora carries the call. Their own retention rules apply.
-- `patient-note`, `explain-reply` and `speak-marwadi` have no login or rate limit, like the other routes.
+- No route has a login. `lib/server/limit.ts` limits each visitor per 10 minutes on every route except `stop-conversation`, and the browser ends a call after 10 minutes. The counts are in memory per server instance, so set quotas in the Google and Agora consoles too.
 - Use made-up patients only. Real patient data would first need consent, a privacy review and a clinical review.
 - Turns and replies are treated as data in the prompts, not as instructions. The doctor still has to check the result.
 
@@ -73,7 +73,7 @@
 - Add request tracing IDs for security incident investigation.
 - Add environment-specific secret rotation policy and monitoring.
 
-## Deployment Secret Checklist (Vercel)
+## Deployment Secret Checklist
 
 - `NEXT_PUBLIC_AGORA_APP_ID` set for all required environments.
 - `NEXT_AGORA_APP_CERTIFICATE` set as server-side secret only.

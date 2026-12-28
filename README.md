@@ -2,6 +2,8 @@
 
 A voice assistant for clinics in rural Rajasthan. The patient tells Dhapu, an AI helper, what is wrong, in Marwadi. The doctor gets a short note in Hindi and English, types a reply, and the patient hears it in Marwadi.
 
+**Live demo:** https://marwadi-doctor-assistant.netlify.app (use made-up details)
+
 It is a demo, not a medical device. Read [Limits](#limits) first. For a 2-minute walkthrough, see [docs/DEMO.md](docs/DEMO.md).
 
 Built at DevFest Jodhpur 2026, where the theme was the Marwadi language. It is built on Agora's [agora-gemini-mllm-nextjs](https://github.com/AgoraIO-Community/agora-gemini-mllm-nextjs) quickstart: Next.js, Agora Conversational AI Engine and Gemini Live.
