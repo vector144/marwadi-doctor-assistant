@@ -18,10 +18,13 @@ Browser UI (LandingPage + ConversationComponent)
   -> RTC join/publish mic
   -> RTM subscribe + AgoraVoiceAI events
   -> POST /api/stop-conversation
+  -> POST /api/patient-note (after the call)
+  -> POST /api/explain-reply, then POST /api/speak-marwadi
 
 Next.js API routes
   -> agora-token (RtcTokenBuilder.buildTokenWithRtm)
   -> agora-agents (start/stop managed agent)
+  -> Gemini REST API via lib/server/gemini.ts (note, reply, speech)
 
 Agora Cloud
   -> Agent session (Gemini MLLM end-to-end voice)
@@ -31,7 +34,7 @@ Agora Cloud
 ## Start Sequence
 
 1. UI fetches RTC+RTM token and channel.
-2. UI invites the agent for the model picked in the pre-call card (`models/gemini-live-duplex-1` (Gemini Live Duplex 1) by default, with `thinking_level` when one is selected and the model supports it) and initializes RTM in parallel. The route uses `GeminiLiveDuplex` for the default (or `GeminiLiveModels.Live1` / `Live4` / `Live38` / `Live38ExtendedThinking` when the request's `model` selects one, as the picker does; `models/gemini-live-duplex-1` uses the SDK's `GeminiLiveDuplex` class instead of `GeminiLive`); the SDK routes the model to the correct endpoint automatically. Stop goes through the same SDK routing.
+2. UI invites the agent for the model picked in the pre-call card (`models/gemini-live-1` (Gemini Live 1) by default, with `thinking_level` when one is selected and the model supports it) and initializes RTM in parallel. The route uses `GeminiLiveModels.Live1` for the default (or `Live4` / `Live38` / `Live38ExtendedThinking` when the request's `model` selects one, as the picker does; `models/gemini-live-duplex-1` uses the SDK's `GeminiLiveDuplex` class instead of `GeminiLive`); the SDK routes the model to the correct endpoint automatically. Stop goes through the same SDK routing.
 3. UI mounts conversation view.
 4. `useJoin` connects RTC once `isReady` guard passes.
 5. `AgoraVoiceAI.init()` subscribes transcript/state/metrics streams.
@@ -41,7 +44,16 @@ Agora Cloud
 1. UI calls `/api/stop-conversation` with `agent_id` if present.
 2. UI logs out RTM client.
 3. RTC hook ownership handles leave/unpublish cleanup.
-4. Component state resets to pre-call shell.
+4. If the patient said anything, `LandingPage` shows `PatientNoteScreen` with the transcript. Otherwise it goes back to the pre-call card with a "not heard" message.
+
+## After the Call
+
+1. `PatientNoteScreen` sends the transcript to `/api/patient-note` and shows the note in Hindi or English.
+2. `DoctorReply` sends the typed reply to `/api/explain-reply` and shows the Marwadi beside its back-translation.
+3. The doctor presses "I checked it", and only then can `/api/speak-marwadi` audio be played.
+4. "New patient" erases the note. The transcript and note live only in React state.
+
+During the call, `lib/emergency-signs.ts` drives `EmergencyBanner` from the patient's turns. It runs in the browser and does not depend on the agent. The same check adds danger signs to the note.
 
 ## Core State Domains
 

@@ -12,11 +12,16 @@ invariants:
   - lifecycle.strict-mode
   - transcript.uid-remap
   - thinking-level.validation
+  - note.none-vs-not-mentioned
+  - reply.blind-back-translation
 stable_contracts:
   - env.required
   - api.token
   - api.invite-agent
   - api.stop-conversation
+  - api.patient-note
+  - api.explain-reply
+  - api.speak-marwadi
 ---
 
 # Gemini Live Voice Agent for Next.js
@@ -25,7 +30,7 @@ Recipe slug: `agora-gemini-mllm-nextjs`. Use this file to understand, run, adapt
 
 ## Goal
 
-Build or run a Next.js app where a user talks to a voice agent in the browser. The agent is Ada, an Agora developer advocate, running on Agora Conversational AI Engine with Gemini Live Duplex 1 (`models/gemini-live-duplex-1`) by default. The agent speaks a greeting first, shows a live transcript and connection status, and reports latency metrics. Before the call the user picks a model (Gemini Live Duplex 1 by default, Gemini Live 1, Gemini 4 Live, Gemini 3.8 Live, or Gemini 3.8 Extended Thinking) and can optionally pick a thinking level (low, medium or high) for the models that support one.
+Build or run a Next.js app where a user talks to a voice agent in the browser. The agent is Dhapu, a Marwadi-speaking doctor's assistant for rural patients, running on Agora Conversational AI Engine with Gemini Live 1 (`models/gemini-live-1`) by default. The agent speaks a greeting first, shows a live transcript and connection status, and reports latency metrics. Before the call the user picks a model (Gemini Live 1 by default, Gemini Live Duplex 1, Gemini 4 Live, Gemini 3.8 Live, or Gemini 3.8 Extended Thinking) and can optionally pick a thinking level (low, medium or high) for the models that support one. After the call the doctor gets a Hindi and English note, and can send back a reply that is spoken in Marwadi. It is a demo, not a medical device.
 
 ## Stack and prerequisites
 
@@ -58,7 +63,7 @@ Then start the app and open the Local URL that Next.js prints (usually `http://l
 pnpm dev
 ```
 
-Click start on the pre-call screen, allow the microphone, and talk to Ada. With the Agora CLI, `agora init <name> --recipe agora-gemini-mllm-nextjs` fills in the Agora values; add `GOOGLE_API_KEY` yourself.
+Click start on the pre-call screen, allow the microphone, and talk to Dhapu. With the Agora CLI, `agora init <name> --recipe agora-gemini-mllm-nextjs` fills in the Agora values; add `GOOGLE_API_KEY` yourself.
 
 ## Architecture
 
@@ -68,6 +73,8 @@ Click start on the pre-call screen, allow the microphone, and talk to Ada. With 
 4. The agent joins, speaks the greeting, and hears only the requesting user. Audio flows over RTC.
 5. Transcripts, agent state, latency metrics and errors arrive in the browser over RTM.
 6. On hang-up the browser calls `POST /api/stop-conversation` and leaves the channel.
+7. The browser sends the transcript to `POST /api/patient-note` and shows the note.
+8. The doctor's reply goes to `POST /api/explain-reply`, and after the doctor checks it, `POST /api/speak-marwadi` returns the audio.
 
 Key files:
 
@@ -76,6 +83,11 @@ Key files:
 - [`app/api/stop-conversation/route.ts`](../../app/api/stop-conversation/route.ts): stops the agent.
 - [`lib/agent-persona.ts`](../../lib/agent-persona.ts): system prompt and greeting.
 - [`lib/gemini-live-models.ts`](../../lib/gemini-live-models.ts): model IDs, default model and thinking levels, safe to import in client code.
+- [`app/api/patient-note/route.ts`](../../app/api/patient-note/route.ts), [`app/api/explain-reply/route.ts`](../../app/api/explain-reply/route.ts), [`app/api/speak-marwadi/route.ts`](../../app/api/speak-marwadi/route.ts): note, reply and speech.
+- [`lib/server/gemini.ts`](../../lib/server/gemini.ts): Gemini REST helper for those routes.
+- [`lib/patient-note.ts`](../../lib/patient-note.ts): note and reply types.
+- [`lib/emergency-signs.ts`](../../lib/emergency-signs.ts): danger-sign keywords, shown by [`components/EmergencyBanner.tsx`](../../components/EmergencyBanner.tsx).
+- [`components/PatientNoteScreen.tsx`](../../components/PatientNoteScreen.tsx) and [`components/DoctorReply.tsx`](../../components/DoctorReply.tsx): after-call screens.
 - [`lib/agora.ts`](../../lib/agora.ts): `DEFAULT_AGENT_UID`, shared with the browser.
 - [`lib/conversation.ts`](../../lib/conversation.ts): transcript normalization.
 - [`types/conversation.ts`](../../types/conversation.ts): request and response types.
@@ -102,7 +114,9 @@ const agent = new Agent({
   .withMllm(
     new GeminiLive({
       apiKey: requireEnv('GOOGLE_API_KEY'),
-      model: SDK_MODELS[selectedModel], // every model except Duplex 1 (the default), which uses GeminiLiveDuplex below
+      model: SDK_MODELS[selectedModel], // every model except Duplex 1, which uses GeminiLiveDuplex below
+      languageCodes: ['hi'], // Marwadi has no code of its own
+      voice: AGENT_VOICE,
       instructions: AGENT_INSTRUCTIONS,
       greetingMessage: AGENT_GREETING,
       ...(thinking_level !== undefined && { thinkingLevel: thinking_level }),
@@ -129,7 +143,7 @@ const session = agent.createSession({
 const agentId = await session.start();
 ```
 
-- Model: `GeminiLiveDuplexModels.LiveDuplex1` (`models/gemini-live-duplex-1`, built with `GeminiLiveDuplex`) by default. The request's `model` field can also select `GeminiLiveModels.Live1` (`models/gemini-live-1`), `GeminiLiveModels.Live4` (`gemini-4-live`), `GeminiLiveModels.Live38` (`models/gemini-3.8-live`) or `GeminiLiveModels.Live38ExtendedThinking` (`models/gemini-3.8-live-extended-thinking`). The route maps the field to the SDK constant and sets no host or header; the SDK routes each model. Read the Live 1 and Live Duplex 1 IDs from the SDK constants. Gemini Live Duplex 1 (`models/gemini-live-duplex-1`) is English (en-US) only, server VAD only, takes no conversation history or text input, and uses prebuilt voices only. The recipe sends none of those settings.
+- Model: `GeminiLiveModels.Live1` (`models/gemini-live-1`) by default. The request's `model` field can also select `GeminiLiveDuplexModels.LiveDuplex1` (`models/gemini-live-duplex-1`, built with `GeminiLiveDuplex`), `GeminiLiveModels.Live4` (`gemini-4-live`), `GeminiLiveModels.Live38` (`models/gemini-3.8-live`) or `GeminiLiveModels.Live38ExtendedThinking` (`models/gemini-3.8-live-extended-thinking`). The route maps the field to the SDK constant and sets no host or header; the SDK routes each model. Read the Live 1 and Live Duplex 1 IDs from the SDK constants. Gemini Live Duplex 1 (`models/gemini-live-duplex-1`) is English (en-US) only, server VAD only, takes no conversation history or text input, and uses prebuilt voices only. The recipe sends none of those settings.
 - Prompt and greeting: `AGENT_INSTRUCTIONS` and `AGENT_GREETING` from `lib/agent-persona.ts`, sent as `mllm.params.instructions` and `mllm.greeting_message`.
 - Thinking level: optional `thinkingLevel` of `low`, `medium` or `high`, sent as `mllm.params.thinking_level`. It is omitted when unset and the model default applies. It is allowed for `models/gemini-live-1`, `models/gemini-live-duplex-1`, `gemini-4-live` and `models/gemini-3.8-live-extended-thinking`, and rejected for `models/gemini-3.8-live`.
 - `transcribeAgent` and `transcribeUser` are the only source of transcript events for the UI.
@@ -138,16 +152,17 @@ const agentId = await session.start();
 API contract:
 
 - `GET /api/generate-agora-token` takes optional `uid` and `channel` query parameters and returns `{ token, uid, channel }`. A random uid and channel name are generated when omitted.
-- `POST /api/invite-agent` takes `{ requester_id, channel_name, model?, thinking_level? }` and returns `{ agent_id, create_ts, state }`. `requester_id` and `channel_name` are required. `model` is optional and defaults to `models/gemini-live-duplex-1`; it may also be `models/gemini-live-1`, `gemini-4-live`, `models/gemini-3.8-live` or `models/gemini-3.8-live-extended-thinking`. Any other model returns `400` with a message listing the supported models. A `thinking_level` with `models/gemini-3.8-live` returns `400`. `thinking_level` must be `low`, `medium` or `high` when present. Invalid values return `400`.
+- `POST /api/invite-agent` takes `{ requester_id, channel_name, model?, thinking_level? }` and returns `{ agent_id, create_ts, state }`. `requester_id` and `channel_name` are required. `model` is optional and defaults to `models/gemini-live-1`; it may also be `models/gemini-live-duplex-1`, `gemini-4-live`, `models/gemini-3.8-live` or `models/gemini-3.8-live-extended-thinking`. Any other model returns `400` with a message listing the supported models. A `thinking_level` with `models/gemini-3.8-live` returns `400`. `thinking_level` must be `low`, `medium` or `high` when present. Invalid values return `400`.
 - `POST /api/stop-conversation` takes `{ agent_id }` and returns `{ success: true }`. An agent that is already stopping or gone also returns success.
+- `POST /api/patient-note` takes `{ transcript }` and returns `{ note }`. `POST /api/explain-reply` takes `{ reply }` and returns `{ explanation }`. `POST /api/speak-marwadi` takes `{ text }` and returns `audio/wav`. Limits and errors are in [Interfaces](L1/06_interfaces.md).
 
 ## Customize
 
-- Persona and greeting: edit `AGENT_INSTRUCTIONS` and `AGENT_GREETING` in `lib/agent-persona.ts`. The expected text is pinned in `scripts/verify-api-contracts.ts`, so update it there too.
+- Persona and greeting: edit a job in `JOBS`, or pick another one with `JOB`, in `lib/agent-persona.ts`. Each job has its own task and greeting. `scripts/verify-api-contracts.ts` reads the text from there, so it needs no change.
 - Default model: change `DEFAULT_MODEL` in `lib/gemini-live-models.ts`; the picker starts on it and the route uses it when `model` is omitted. Keep it equal to the first `MODEL_OPTIONS` entry, which `verify:api` checks.
 - Remove or reorder picker options: edit `MODEL_OPTIONS` (label and hint per option) in `lib/gemini-live-models.ts`. To offer a single model, leave one entry and drop `<ModelSelect>` from `components/QuickstartPreCallCard.tsx`. To add a model, extend `SUPPORTED_MODELS` and `MODEL_OPTIONS` there and `SDK_MODELS` in `app/api/invite-agent/route.ts`. Update `supportsThinkingLevel` if the new model has no thinking level.
 - Default thinking level: the step slider (shown only when `supportsThinkingLevel(model)` is true) in `components/ThinkingLevelChoice.tsx` is optional, and unset means the model default. To force a level, pass `thinkingLevel` in the `GeminiLive` options in `app/api/invite-agent/route.ts`. Keep `THINKING_LEVELS` in `lib/gemini-live-models.ts` matching the SDK's `GeminiThinkingLevels`.
-- Voice: the SDK default is `Puck`. To change it, pass a `voice` option to `GeminiLive` in `app/api/invite-agent/route.ts` and update the voice assertion in `scripts/verify-api-contracts.ts`.
+- Voice and language: `GeminiLive` is started with `voice: AGENT_VOICE` and `languageCodes: ['hi']`. Change them in `app/api/invite-agent/route.ts` and update the voice assertion in `scripts/verify-api-contracts.ts`.
 - Region: change `Area.US` in `app/api/invite-agent/route.ts` and `app/api/stop-conversation/route.ts`.
 - Port: `pnpm dev` uses port 3000 and moves to a free port if it is taken. `pnpm start` runs `scripts/start-standalone.mjs`, which reads `PORT` or its first argument.
 - UI: edit the components in `components/`, for example `QuickstartPreCallCard.tsx`, `QuickstartConversationLayout.tsx`, `QuickstartTranscriptPanel.tsx` and `QuickstartPipelineMetrics.tsx`.
@@ -162,7 +177,7 @@ pnpm run verify:api
 pnpm run build
 ```
 
-These need no live credentials. `verify:api` mocks the session start and checks request validation, the picker options, what the client sends for each model, the thinking level, the SDK default URL and voice, and the stop route. It never calls Agora or Google.
+These need no live credentials. `verify:api` mocks the session start and checks request validation, the picker options, what the client sends for each model, the thinking level, the SDK default URL, the voice and language code, and the stop route. It never calls Agora or Google.
 
 `pnpm run verify` runs `pnpm run doctor` and then the four commands above. `doctor` checks the Node version, pnpm, and that `.env.local` has all three values.
 
@@ -183,6 +198,7 @@ Success: all commands exit 0. In the browser, the agent speaks its greeting, you
 - Keep `RtcTokenBuilder.buildTokenWithRtm`. An RTC-only token breaks RTM login and transcripts.
 - Keep the `isReady` guard in `ConversationComponent.tsx` for StrictMode, and do not call `client.leave()` or close the microphone track by hand. The hooks own those.
 - Keep the `uid="0"` remap and `INTERRUPTED` turns in the transcript list. Otherwise user turns render as agent turns or the panel does not open.
+- Keep "none" and "not_mentioned" apart in the note, and never show the doctor's original reply to the back-translation call.
 - `DEFAULT_AGENT_UID` must match between the invite route and the browser.
 - `lib/gemini-live-models.ts` must not import `agora-agents`, which is server-only.
 

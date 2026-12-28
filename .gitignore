@@ -152,3 +152,6 @@ venv/
 .venv/
 *.bak*
 !.env*.example
+
+# Netlify CLI link and build output
+.netlify/

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import AgoraRTC, {
   useRTCClient,
   useLocalMicrophoneTrack,
@@ -21,7 +21,6 @@ import {
   type UserTranscription,
   type AgentTranscription,
 } from 'agora-agent-client-toolkit';
-import { AgentVisualizer } from 'agora-agent-uikit';
 import { MicButtonWithVisualizer } from 'agora-agent-uikit/rtc';
 import { DEFAULT_AGENT_UID } from '@/lib/agora';
 import {
@@ -31,6 +30,7 @@ import {
   normalizeTimestampMs,
   normalizeTranscript,
 } from '@/lib/conversation';
+import { DoctorCharacter } from './clinic/DoctorCharacter';
 import { MicrophoneSelector } from './MicrophoneSelector';
 import {
   getConversationIssueSeverity,
@@ -43,10 +43,20 @@ import {
   type QuickstartAgentMetric,
 } from './QuickstartPipelineMetrics';
 import { QuickstartTranscriptPanel } from './QuickstartTranscriptPanel';
+import { findEmergencySigns } from '@/lib/emergency-signs';
+import { EmergencyBanner } from './EmergencyBanner';
 import type { ConversationComponentProps } from '@/types/conversation';
+import {
+  MAX_TRANSCRIPT_TURNS,
+  MAX_TURN_CHARS,
+  type TranscriptTurn,
+} from '@/lib/patient-note';
 
 // Cap the displayed issues list to avoid overwhelming the UI during a cascade of errors.
 const MAX_CONNECTION_ISSUES = 6;
+
+// A forgotten tab would keep using Agora and Gemini minutes, so the call ends itself.
+const MAX_CALL_MS = 10 * 60 * 1000;
 
 type AgoraRtcWithParameters = typeof AgoraRTC & {
   setParameter?: (key: string, value: unknown) => void;
@@ -377,6 +387,27 @@ export default function ConversationComponent({
     return getCurrentInProgressMessage(transcript);
   }, [transcript]);
 
+  // Every turn with words in it, including the ones still in progress, for the doctor's note.
+  const turns = useMemo<TranscriptTurn[]>(
+    () =>
+      transcript.flatMap((item) => {
+        const speaker = String(item.uid) === agentUID ? 'assistant' : 'patient';
+        const text = typeof item.text === 'string' ? item.text.trim() : '';
+        // A turn over the limit is split, not cut, so none of the patient's words are lost.
+        const parts = text.match(new RegExp(`[^]{1,${MAX_TURN_CHARS}}`, 'g')) ?? [];
+        return parts.map((part) => ({ speaker, text: part }) as const);
+      }),
+    [transcript, agentUID],
+  );
+
+  const emergencySigns = useMemo(
+    () =>
+      findEmergencySigns(
+        turns.filter((turn) => turn.speaker === 'patient').map((turn) => turn.text),
+      ),
+    [turns],
+  );
+
   // Publish local mic once the track exists; usePublish waits for RTC connection.
   usePublish([localMicrophoneTrack]);
 
@@ -430,6 +461,12 @@ export default function ConversationComponent({
     [agentState, isAgentConnected, connectionState],
   );
 
+  const agentUser = remoteUsers.find((user) => user.uid.toString() === agentUID);
+  const getAgentLevel = useCallback(
+    () => agentUser?.audioTrack?.getVolumeLevel() ?? 0,
+    [agentUser],
+  );
+
   /**
    * Mute/unmute via track.setEnabled() only — usePublish owns publish state.
    * If we also unpublish in the toggle, usePublish and the button fight each other
@@ -466,12 +503,22 @@ export default function ConversationComponent({
 
   useClientEvent(client, 'token-privilege-will-expire', handleTokenWillExpire);
 
-  const handleEndConversation = useCallback(async () => {
-    onEndConversation();
-  }, [onEndConversation]);
+  const handleEndConversation = useCallback(() => {
+    onEndConversation(turns.slice(-MAX_TRANSCRIPT_TURNS));
+  }, [onEndConversation, turns]);
+
+  const endRef = useRef(handleEndConversation);
+  useEffect(() => {
+    endRef.current = handleEndConversation;
+  }, [handleEndConversation]);
+  useEffect(() => {
+    const timer = setTimeout(() => endRef.current(), MAX_CALL_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   return (
     <QuickstartConversationLayout
+      banner={<EmergencyBanner signs={emergencySigns} />}
       statusPanel={
         <ConnectionStatusPanel
           connectionState={connectionState}
@@ -495,7 +542,7 @@ export default function ConversationComponent({
           role="region"
           aria-label="AI agent status visualization"
         >
-          <AgentVisualizer state={visualizerState} size="lg" />
+          <DoctorCharacter state={visualizerState} getLevel={getAgentLevel} />
           {remoteUsers.map((user) => (
             <div key={user.uid} className="hidden">
               <RemoteUser user={user} />

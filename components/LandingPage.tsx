@@ -12,7 +12,9 @@ import type {
 } from '../types/conversation';
 import { ErrorBoundary } from './ErrorBoundary';
 import { LoadingSkeleton } from './LoadingSkeleton';
+import { PatientNoteScreen } from './PatientNoteScreen';
 import { QuickstartPreCallCard } from './QuickstartPreCallCard';
+import type { TranscriptTurn } from '@/lib/patient-note';
 import {
   DEFAULT_MODEL,
   buildModelRequestFields,
@@ -78,11 +80,20 @@ export default function LandingPage() {
   const [agoraData, setAgoraData] = useState<AgoraTokenData | null>(null);
   const [rtmClient, setRtmClient] = useState<RTMClient | null>(null);
   const [agentJoinError, setAgentJoinError] = useState(false);
+  // The ended call, shown to the doctor as a note. Health details: keep in memory only.
+  const [finishedCall, setFinishedCall] = useState<{
+    transcript: TranscriptTurn[];
+    endedAt: Date;
+  } | null>(null);
+  const [heardNothing, setHeardNothing] = useState(false);
+  const hasEndedRef = useRef(false);
 
   const handleStartConversation = async () => {
     setIsLoading(true);
     setError(null);
     setAgentJoinError(false);
+    setHeardNothing(false);
+    hasEndedRef.current = false;
 
     try {
       // 1. Fetch RTC token + channel
@@ -140,6 +151,13 @@ export default function LandingPage() {
         })(),
       ]);
 
+      // A call without the assistant is useless to a patient, so go back and say so.
+      if (!agentData) {
+        rtm.logout().catch((err) => console.error('RTM logout error:', err));
+        setError('धापू अबार जुड़ कोनी सकी। थोड़ी देर में फेर दबाओ सा। / Dhapu could not join. Please try again.');
+        return;
+      }
+
       // 3. All dependencies ready — store state and show conversation
       setRtmClient(rtm);
       setAgoraData({ ...responseData, agentId: agentData?.agent_id });
@@ -189,8 +207,34 @@ export default function LandingPage() {
     [agoraData],
   );
 
-  const handleEndConversation = async () => {
-    // Stop the AI agent
+  // Closing or reloading the tab during a call would leave the agent running on the server.
+  const liveAgentId = showConversation ? agoraData?.agentId : undefined;
+  useEffect(() => {
+    if (!liveAgentId) return;
+    const stopAgent = () => {
+      if (hasEndedRef.current) return;
+      navigator.sendBeacon(
+        '/api/stop-conversation',
+        new Blob([JSON.stringify({ agent_id: liveAgentId })], { type: 'application/json' }),
+      );
+    };
+    window.addEventListener('pagehide', stopAgent);
+    return () => window.removeEventListener('pagehide', stopAgent);
+  }, [liveAgentId]);
+
+  const handleEndConversation = async (transcript: TranscriptTurn[]) => {
+    if (hasEndedRef.current) return;
+    hasEndedRef.current = true;
+
+    // Leave the call screen at once; the agent and RTM shut down in the background.
+    if (transcript.some((turn) => turn.speaker === 'patient')) {
+      setFinishedCall({ transcript, endedAt: new Date() });
+    } else {
+      setHeardNothing(true);
+    }
+    setShowConversation(false);
+    setRtmClient(null);
+
     if (agoraData?.agentId) {
       try {
         // console.log('Stopping agent:', agoraData.agentId);
@@ -198,6 +242,7 @@ export default function LandingPage() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ agent_id: agoraData.agentId }),
+          keepalive: true, // still stops the agent if the page is closed now
         });
         if (!response.ok) {
           console.error('Failed to stop agent:', await response.text());
@@ -210,12 +255,20 @@ export default function LandingPage() {
 
     // Tear down RTM — owned here since we created it here
     rtmClient?.logout().catch((err) => console.error('RTM logout error:', err));
-    setRtmClient(null);
-    setShowConversation(false);
   };
 
+  if (finishedCall) {
+    return (
+      <PatientNoteScreen
+        transcript={finishedCall.transcript}
+        endedAt={finishedCall.endedAt}
+        onNewPatient={() => setFinishedCall(null)}
+      />
+    );
+  }
+
   return (
-    <div className="relative flex h-dvh min-h-screen flex-col overflow-hidden bg-background text-foreground">
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-background text-foreground">
       {/* Hero shell: either shows the pre-call CTA or swaps in the live conversation experience. */}
       <div
         className={`flex min-h-0 flex-1 flex-col ${
@@ -231,6 +284,12 @@ export default function LandingPage() {
               : 'w-full max-w-none items-center justify-center px-4 text-center'
           }`}
         >
+          {!showConversation && heardNothing && (
+            <p role="status" className="mb-4 max-w-sm text-base font-medium leading-relaxed">
+              <span lang="hi">मरीज़ की आवाज़ सुनाई नहीं दी, इसलिए पर्चा नहीं बना।</span> The
+              patient was not heard, so there is no note. Please try again.
+            </p>
+          )}
           {!showConversation ? (
             <QuickstartPreCallCard
               isLoading={isLoading}

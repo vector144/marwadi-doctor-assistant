@@ -1,5 +1,6 @@
 import type { RTMClient } from 'agora-rtm';
 import type { SupportedModel, ThinkingLevel } from '@/lib/gemini-live-models';
+import type { TranscriptTurn } from '@/lib/patient-note';
 
 export interface AgoraTokenData {
   token: string;
@@ -38,5 +39,6 @@ export interface ConversationComponentProps {
   model: SupportedModel;
   rtmClient: RTMClient;
   onTokenWillExpire: (uid: string) => Promise<AgoraRenewalTokens>;
-  onEndConversation: () => void;
+  /** Called once, with the whole conversation. It is only ever kept in memory. */
+  onEndConversation: (transcript: TranscriptTurn[]) => void;
 }

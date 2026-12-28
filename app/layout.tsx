@@ -4,13 +4,12 @@ import './globals.css';
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
 };
 
 export const metadata: Metadata = {
-  title: 'Gemini Live voice agent | Agora',
+  title: "डॉक्टर सहायक · Doctor's Assistant",
   description:
-    "Next.js quickstart: real-time voice agent with live transcript, streaming audio, and low latency from Agora's Conversational AI Engine—API routes in one repo.",
+    'Patients describe their problem by voice in Marwadi. The doctor gets a clear note in Hindi and English, and the reply is read back in Marwadi.',
   icons: {
     icon: [
       { url: '/favicon.ico' },
@@ -39,8 +38,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full">
-      <body className="h-full min-h-screen">{children}</body>
+    <html lang="en" className="h-full print:h-auto">
+      <body className="h-full min-h-screen print:h-auto print:min-h-0">{children}</body>
     </html>
   );
 }

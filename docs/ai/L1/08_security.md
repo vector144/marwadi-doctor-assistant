@@ -15,6 +15,14 @@
 - Store secrets in `.env.local` for dev and deployment secret store in Vercel.
 - `.env.local.example` documents expected keys without real values.
 
+## Patient Data
+
+- The app stores nothing: transcripts, notes and replies stay in browser memory and are gone on "New patient" or reload. Copy and print are the only ways out.
+- Google processes the call audio, transcript, reply and Marwadi text. Agora carries the call. Their own retention rules apply.
+- `patient-note`, `explain-reply` and `speak-marwadi` have no login or rate limit, like the other routes.
+- Use made-up patients only. Real patient data would first need consent, a privacy review and a clinical review.
+- Turns and replies are treated as data in the prompts, not as instructions. The doctor still has to check the result.
+
 ## Token Security Model
 
 - Tokens expire (default 1 hour).
@@ -77,6 +85,8 @@
 - `app/api/generate-agora-token/route.ts`
 - `app/api/invite-agent/route.ts`
 - `app/api/stop-conversation/route.ts`
+- `app/api/patient-note/route.ts`, `app/api/explain-reply/route.ts`, `app/api/speak-marwadi/route.ts`
+- `lib/server/gemini.ts`
 - `.env.local.example`
 - `README.md` environment section
 

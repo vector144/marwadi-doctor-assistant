@@ -28,9 +28,9 @@ agora project doctor --deep
 
 - `NEXT_PUBLIC_AGORA_APP_ID`: Agora project App ID.
 - `NEXT_AGORA_APP_CERTIFICATE`: Agora App Certificate (server only).
-- `GOOGLE_API_KEY`: Gemini API key (server only).
+- `GOOGLE_API_KEY`: Gemini API key (server only). Used for the call, the patient note, the reply and its audio.
 
-The agent UID is a constant in demo code. The agent speaks the greeting from `lib/agent-persona.ts` first. The pre-call UI has a model dropdown (Gemini Live Duplex 1 by default, Gemini Live 1, Gemini 4 Live, Gemini 3.8 Live, Gemini 3.8 Extended Thinking) and, for the models that support it, a thinking-level step slider (Default, Low, Medium, High; Default sends no `thinking_level`). Gemini 3.8 Live hides the slider and never sends a level.
+The agent UID is a constant in demo code. The agent speaks the greeting from `lib/agent-persona.ts` first. The pre-call UI has a model dropdown (Gemini Live 1 by default, Gemini Live Duplex 1, Gemini 4 Live, Gemini 3.8 Live, Gemini 3.8 Extended Thinking) and, for the models that support it, a thinking-level step slider (Default, Low, Medium, High; Default sends no `thinking_level`). Gemini 3.8 Live hides the slider and never sends a level.
 
 ## Primary Commands
 
@@ -59,6 +59,7 @@ Requires env/project binding:
 
 ## Local Run Notes
 
+- On this machine, run `pnpm dev --port 3001`.
 - App + API routes use the first available port starting at 3000. Read the
   Local URL from startup output; two demos started together choose separate ports.
 - `pnpm run build && pnpm start` serves the standalone production build and

@@ -24,7 +24,7 @@ Failure response: `{ "error": string, "details"?: string }` with `500`.
 Body (`ClientStartRequest`):
 
 ```json
-{ "requester_id": "1234", "channel_name": "ai-conversation-...", "model": "models/gemini-live-duplex-1", "thinking_level": "high" }
+{ "requester_id": "1234", "channel_name": "ai-conversation-...", "model": "models/gemini-live-1", "thinking_level": "high" }
 ```
 
 Success (`AgentResponse`):
@@ -33,10 +33,11 @@ Success (`AgentResponse`):
 { "agent_id": "...", "create_ts": 1710000000, "state": "RUNNING" }
 ```
 
-`model` is optional and defaults to `models/gemini-live-duplex-1` (Gemini Live Duplex 1). It may also be `models/gemini-live-1`, `gemini-4-live`, `models/gemini-3.8-live` or `models/gemini-3.8-live-extended-thinking`; anything else returns `400`. `thinking_level` is rejected for `models/gemini-3.8-live`.
+`model` is optional and defaults to `models/gemini-live-1` (Gemini Live 1). It may also be `models/gemini-live-duplex-1` (English only), `gemini-4-live`, `models/gemini-3.8-live` or `models/gemini-3.8-live-extended-thinking`; anything else returns `400`. `thinking_level` is rejected for `models/gemini-3.8-live`.
 `thinking_level` (`low`, `medium`, `high`) is optional; when omitted, no
 `thinking_level` is sent (model default). The SDK routes the model to the
-correct endpoint automatically. Validation failures return `400`;
+correct endpoint automatically. Every model except Duplex 1 is started with
+language code `hi` and voice `Aoede` (`lib/voice.ts`). Validation failures return `400`;
 server failures return `500`.
 
 ### `POST /api/stop-conversation`
@@ -48,6 +49,28 @@ Responses:
 - `{ "success": true }`
 - `{ "success": true, "state": "already-stopping" }` for idempotent stop state
 - `{ "error": string }` on failure
+
+### `POST /api/patient-note`
+
+Body: `{ "transcript": [{ "speaker": "patient" | "assistant", "text": "..." }] }`, at most 200 turns of 2000 characters each.
+
+Success: `{ "note": PatientNote }`. Every text in the note is `{ en, hi }`. `medicines`, `allergies` and `pastIllnesses` each have a `status`: `reported`, `none` (asked, and the patient said no) or `not_mentioned` (never came up).
+
+The server drops any quote that is not in the patient's turns, and turns `none` into `not_mentioned` when the patient's own "no" is not in the transcript.
+
+### `POST /api/explain-reply`
+
+Body: `{ "reply": "..." }`, at most 1500 characters.
+
+Success: `{ "explanation": { "marwadi": "...", "backTranslation": { "en": "...", "hi": "..." }, "missingNumbers": ["500"] } }`. The back-translation is a second model call that gets only the Marwadi. `missingNumbers` lists numbers in the reply that are absent from the Marwadi; it does not catch a number that was added or put in the wrong place.
+
+### `POST /api/speak-marwadi`
+
+Body: `{ "text": "..." }`, at most 3000 characters. Success: a WAV file (`audio/wav`), not JSON.
+
+### Errors from these three routes
+
+`{ "error": string }` with `400` for a bad body, `502` when Gemini fails or gives an unusable answer, and `500` for anything else, such as a missing `GOOGLE_API_KEY`. Each Gemini call tries the next model in its list on `429`, `500` or `503`, or alongside a slow one. The models and time limits are in `lib/server/gemini.ts`. A visitor over the limit in `lib/server/limit.ts` gets `429`.
 
 ## Event/Data Interfaces
 
@@ -75,6 +98,8 @@ The model and thinking level are selected in the pre-call UI. The client builds 
 - `scripts/verify-api-contracts.ts` asserts token generation, input validation, env failures, SSE framing cases, and the exact `/join` key sets per thinking level, the shared greeting/prompt text (SDK-selected host and headers, no `asr`/`llm`/`tts`). It also checks the dropdown options and that the client sends each model and never sends a thinking level for plain 3.8.
 
 ## Shared Client-Side Interfaces
+
+From `lib/patient-note.ts`: `TranscriptTurn`, `PatientNote`, `NoteList`, `DoctorReplyExplanation`, the size limits above, and `getMissingDetails(note)`, which works out what the doctor still has to ask.
 
 From `types/conversation.ts` (high-use):
 

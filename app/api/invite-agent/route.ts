@@ -12,6 +12,8 @@ import {
 import { ClientStartRequest, AgentResponse } from '@/types/conversation';
 import { DEFAULT_AGENT_UID } from '@/lib/agora';
 import { AGENT_GREETING, AGENT_INSTRUCTIONS } from '@/lib/agent-persona';
+import { AGENT_VOICE } from '@/lib/voice';
+import { limited } from '@/lib/server/limit';
 import {
   DEFAULT_MODEL,
   GEMINI_LIVE_1_MODEL,
@@ -31,6 +33,9 @@ function isSupportedThinkingLevel(value: unknown): value is GeminiThinkingLevel 
 // agentUid identifies the AI in the RTC channel — must match the client default.
 const agentUid = String(DEFAULT_AGENT_UID);
 
+const MAX_START_RETRIES = 2;
+const START_RETRY_DELAY_MS = 1500;
+
 // Gemini Live Duplex 1 is the default. Gemini Live 1 (GeminiLiveModels.Live1),
 // gemini-4-live, models/gemini-3.8-live and
 // models/gemini-3.8-live-extended-thinking are also accepted through the
@@ -40,7 +45,7 @@ const agentUid = String(DEFAULT_AGENT_UID);
 // sends the same body shape (advanced_features.enable_mllm, never mllm.enable,
 // which suppresses RTM message.metrics; default URL and voice, default audio
 // scenario) and picks the endpoint from the model name alone. The route never
-// sets a URL, voice, or header itself.
+// sets a URL or header itself; the only voice it sets is on GeminiLive.
 const SDK_MODELS = {
   [GEMINI_LIVE_1_MODEL]: GeminiLiveModels.Live1,
   [GEMINI_4_LIVE_MODEL]: GeminiLiveModels.Live4,
@@ -55,6 +60,8 @@ function requireEnv(name: string): string {
 }
 
 export async function POST(request: NextRequest) {
+  const tooMany = limited(request, 'invite-agent', 10);
+  if (tooMany) return tooMany;
   try {
     // --- 1. Parse request ---
 
@@ -115,7 +122,7 @@ export async function POST(request: NextRequest) {
     // system prompt (`mllm.params.instructions`), a greeting
     // (`mllm.greeting_message`), so the agent speaks first, and the optional
     // thinking level (`mllm.params.thinking_level`, omitted when unset). The
-    // route adds no language code, VAD override, idle timeout, or failure
+    // route sets Hindi for every model except Duplex 1, and adds no VAD override, idle timeout, or failure
     // message, so Gemini Live Duplex 1 (English only, server VAD only, no text
     // input or history, prebuilt voices only) gets no setting it does not support. The persona goes on the vendor: agent-level `instructions`
     // applies only to the cascading pipeline.
@@ -141,6 +148,9 @@ export async function POST(request: NextRequest) {
           : new GeminiLive({
             apiKey: requireEnv('GOOGLE_API_KEY'),
             model: SDK_MODELS[selectedModel],
+            // Marwadi has no language code of its own, so use Hindi, a close relative.
+            languageCodes: ['hi'],
+            voice: AGENT_VOICE,
             // Persona (see lib/agent-persona.ts).
             instructions: AGENT_INSTRUCTIONS,
             greetingMessage: AGENT_GREETING,
@@ -153,13 +163,23 @@ export async function POST(request: NextRequest) {
       );
 
     // remoteUids restricts the agent to only process audio from this user
-    const session = agent.createSession({
-      channel: channel_name,
-      agentUid,
-      remoteUids: [requester_id],
-    });
+    const start = () =>
+      agent
+        .createSession({ channel: channel_name, agentUid, remoteUids: [requester_id] })
+        .start();
 
-    const agentId = await session.start();
+    // Agora sometimes answers 503 "Retry later" for a moment. No agent was
+    // created in that case, so starting again is safe.
+    let agentId: string | undefined;
+    for (let attempt = 0; agentId === undefined; attempt++) {
+      try {
+        agentId = await start();
+      } catch (error) {
+        const status = (error as { statusCode?: number } | null)?.statusCode;
+        if (status !== 503 || attempt >= MAX_START_RETRIES) throw error;
+        await new Promise((resolve) => setTimeout(resolve, START_RETRY_DELAY_MS));
+      }
+    }
 
     return NextResponse.json({
       agent_id: agentId,

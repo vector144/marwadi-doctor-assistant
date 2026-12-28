@@ -20,6 +20,9 @@ types/               Shared TypeScript route/component contracts
 - `generate-agora-token/route.ts`: builds RTC+RTM token via `buildTokenWithRtm`.
 - `invite-agent/route.ts`: validates input/env, configures and starts agent session.
 - `stop-conversation/route.ts`: stops agent and handles idempotent already-stopping cases.
+- `patient-note/route.ts`: transcript to a Hindi and English note.
+- `explain-reply/route.ts`: doctor's reply to Marwadi, with back-translation and missing numbers.
+- `speak-marwadi/route.ts`: Marwadi text to a WAV file.
 
 ## Client Ownership (`components`)
 
@@ -29,10 +32,18 @@ types/               Shared TypeScript route/component contracts
 - `QuickstartTranscriptPanel.tsx`: live transcript panel.
 - `QuickstartPipelineMetrics.tsx`: latency chips from metrics stream.
 - `ConnectionStatusPanel.tsx` + `ConversationErrorCard.tsx`: issue rendering/severity.
+- `EmergencyBanner.tsx`: 108 and Tele-MANAS 14416 banner during the call.
+- `PatientNoteScreen.tsx`, `PatientNoteSheet.tsx`, `noteText.ts`: after-call note, its print layout, labels and copy text.
+- `DoctorReply.tsx`: doctor's reply, translation check and playback.
+- `postJson.ts`: POST helper that throws the server's error message.
 
 ## Shared Logic (`lib`)
 
 - `agora.ts`: default constants (`DEFAULT_AGENT_UID`).
+- `patient-note.ts`: shared note and reply types, size limits, `getMissingDetails`.
+- `emergency-signs.ts`: danger-sign keywords in Marwadi, Hindi, English and romanised Hindi.
+- `server/gemini.ts`: server-only Gemini REST calls for the note, reply and speech routes.
+- `voice.ts`: the assistant's voice, shared by the call and `speak-marwadi`.
 - `conversation.ts`: transcript normalization, spacing cleanup, timestamp normalization, visualizer state mapping.
 
 ## Validation and Tooling
@@ -43,7 +54,10 @@ types/               Shared TypeScript route/component contracts
 
 ## Fast File Lookup
 
-- Change agent greeting/prompt text -> `lib/agent-persona.ts`.
+- Change agent greeting/prompt text or the active job -> `lib/agent-persona.ts`.
+- Change what the note contains -> `lib/patient-note.ts`, `app/api/patient-note/route.ts`, `components/PatientNoteSheet.tsx` and `components/noteText.ts`.
+- Change danger signs -> `lib/emergency-signs.ts`.
+- Change the note, translation or speech models -> `lib/server/gemini.ts`.
 - Change agent model/VAD -> `app/api/invite-agent/route.ts`.
 - Change the default model or the dropdown options -> `lib/gemini-live-models.ts` (`DEFAULT_MODEL`, `MODEL_OPTIONS`) and `components/ModelSelect.tsx`.
 - Change token policy/channel naming -> `app/api/generate-agora-token/route.ts`.

@@ -21,8 +21,8 @@ export type Gemini4LiveModel = typeof GEMINI_4_LIVE_MODEL;
 
 // Models the invite route accepts in the request's optional `model` field.
 export const SUPPORTED_MODELS = [
-  GEMINI_LIVE_DUPLEX_1_MODEL,
   GEMINI_LIVE_1_MODEL,
+  GEMINI_LIVE_DUPLEX_1_MODEL,
   GEMINI_4_LIVE_MODEL,
   GEMINI_38_LIVE_MODEL,
   GEMINI_38_LIVE_EXTENDED_THINKING_MODEL,
@@ -32,12 +32,13 @@ export type SupportedModel = (typeof SUPPORTED_MODELS)[number];
 
 // The model used when the request omits `model`, and the model the pre-call
 // picker starts on. Change this one constant to feature a different default.
-export const DEFAULT_MODEL: SupportedModel = GEMINI_LIVE_DUPLEX_1_MODEL;
+// Duplex 1 is English only, so the Marwadi agent starts on Gemini Live 1.
+export const DEFAULT_MODEL: SupportedModel = GEMINI_LIVE_1_MODEL;
 
 // Pre-call picker options, in display order.
 export const MODEL_OPTIONS: ReadonlyArray<{ id: SupportedModel; label: string; hint: string }> = [
-  { id: GEMINI_LIVE_DUPLEX_1_MODEL, label: 'Gemini Live Duplex 1', hint: 'Default · English only · thinking level optional' },
-  { id: GEMINI_LIVE_1_MODEL, label: 'Gemini Live 1', hint: 'Thinking level optional' },
+  { id: GEMINI_LIVE_1_MODEL, label: 'Gemini Live 1', hint: 'Default · use this for Marwadi' },
+  { id: GEMINI_LIVE_DUPLEX_1_MODEL, label: 'Gemini Live Duplex 1', hint: 'English only · thinking level optional' },
   { id: GEMINI_4_LIVE_MODEL, label: 'Gemini 4 Live', hint: 'Thinking level optional' },
   { id: GEMINI_38_LIVE_MODEL, label: 'Gemini 3.8 Live', hint: 'Previous generation' },
   { id: GEMINI_38_LIVE_EXTENDED_THINKING_MODEL, label: 'Gemini 3.8 Extended Thinking', hint: 'Previous generation · thinking level optional' },

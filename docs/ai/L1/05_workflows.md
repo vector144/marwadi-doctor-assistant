@@ -20,7 +20,7 @@ Target file: `app/api/invite-agent/route.ts`.
 Typical edits:
 
 - The model and optional `thinkingLevel` on the single `GeminiLive` provider.
-- The route sends the SDK's GA Gemini MLLM body (`advanced_features.enable_mllm`, never `mllm.enable`; default URL, `Puck` voice, `parameters.audio_scenario: "default"`) plus RTM, the greeting (`mllm.greeting_message`) and system prompt (`mllm.params.instructions`) from `lib/agent-persona.ts` (no VAD, idle timeout, or `parameters` beyond the SDK default `audio_scenario` and `data_channel`, `enable_metrics`, `enable_error_message`). It also sends `mllm.params.thinking_level` when one is selected. To change the persona, edit `lib/agent-persona.ts` and the pinned text in `scripts/verify-api-contracts.ts`, and keep it in step with the Go and Python recipes. Any addition is an extra key; update the exact key-set assertions in `scripts/verify-api-contracts.ts` with it.
+- The route sends the SDK's GA Gemini MLLM body (`advanced_features.enable_mllm`, never `mllm.enable`; default URL, `parameters.audio_scenario: "default"`) plus language code `hi` and voice `Aoede` (`lib/voice.ts`), plus RTM, the greeting (`mllm.greeting_message`) and system prompt (`mllm.params.instructions`) from `lib/agent-persona.ts` (no VAD, idle timeout, or `parameters` beyond the SDK default `audio_scenario` and `data_channel`, `enable_metrics`, `enable_error_message`). It also sends `mllm.params.thinking_level` when one is selected. To change the persona, edit `lib/agent-persona.ts`; `scripts/verify-api-contracts.ts` reads the text from there. Any addition is an extra key; update the exact key-set assertions in `scripts/verify-api-contracts.ts` with it.
 
 Validation path:
 
