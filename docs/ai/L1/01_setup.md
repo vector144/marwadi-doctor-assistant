@@ -87,7 +87,7 @@ Requires env/project binding:
 Local:
 
 - Uses `.env.local` created by `agora project env write`.
-- Uses `next dev --webpack`.
+- Uses `next dev --webpack`. `pnpm run build` uses webpack too: a Turbopack build passes, but the call screen then crashes with React error #130.
 - Best for flow debugging and transcript behavior checks.
 
 Vercel:
